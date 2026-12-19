@@ -94,6 +94,7 @@ async function pedido(pg, nombre, cuantas){
 
   L('\n== 6. editar un pedido sin borrarlo ==');
   const antes = await pg.evaluate(()=>S.pedidos.find(p=>p.cliente.indexOf('Cint')===0).id);
+  const precioViejo = await pg.evaluate(id=>S.pedidos.find(p=>p.id===id).lineas[0].precioUnit, antes);
   await mantener(pg, '.ped');
   ok(await pg.evaluate(()=>S.vista) === 'nuevo', 'manteniendo apretado se abre el formulario');
   ok(limpio(await pg.textContent('#pantalla')) === 'Editar pedido', 'y dice que es una edición');
@@ -105,7 +106,7 @@ async function pedido(pg, nombre, cuantas){
   ok(await pg.evaluate(()=>S.pedidos.length) === 2, 'sigue habiendo dos pedidos, no tres');
   ok(ped.formaPago === 'Efectivo', 'cambió la forma de pago: ' + ped.formaPago);
   ok(ped.lineas[0].cantidad === 5, 'y la cantidad: ' + ped.lineas[0].cantidad);
-  ok(ped.lineas[0].precioUnit === 4500, 'el precio de la línea vieja no se tocó: ' + ped.lineas[0].precioUnit);
+  ok(ped.lineas[0].precioUnit === precioViejo, 'el precio de la línea vieja no se tocó: ' + ped.lineas[0].precioUnit);
 
   L('\n== 7. sin cargo esconde Cobrado ==');
   await pg.click('#nav button[data-v="pedidos"]'); await pg.waitForTimeout(400);

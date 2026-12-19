@@ -1,0 +1,14 @@
+node_modules/
+package.json
+package-lock.json
+.clasp.json
+servidor/
+fuente/panel2.html
+fuente/VL_PANEL.txt
+fuente/vl_*_prueba.html
+fuente/vl_panel_pin.html
+fuente/*.png
+!fuente/logo.png
+!fuente/logo_azul.png
+fuente/sw_prueba/
+fuente/paginita/index.html

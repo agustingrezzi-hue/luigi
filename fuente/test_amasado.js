@@ -17,6 +17,10 @@ const limpio = t => t.replace(/\s+/g,' ').trim();
   const pg = await ctx.newPage();
   const errs=[]; pg.on('pageerror', e=>errs.push('PAGEERROR: '+e.message));
   pg.on('console', m => { if (m.type()==='error' && !/TUNNEL|fonts|ERR_/.test(m.text())) errs.push(m.text()); });
+  /* el clima de Luján se pide a open-meteo: en la prueba va uno fijo, así no
+     depende de internet ni de cuánto tarde en contestar */
+  await pg.route('**/api.open-meteo.com/**', r => r.fulfill({contentType:'application/json',
+    body: JSON.stringify({current:{temperature_2m:24.5, relative_humidity_2m:61}})}));
   await pg.addInitScript(fs.readFileSync('httpmock.js','utf8'));
   await pg.addInitScript(`window.__semilla = ${JSON.stringify(SEED)};`);
   await pg.addInitScript(`(function(){ const s=window.__apps.store;
@@ -138,6 +142,7 @@ const limpio = t => t.replace(/\s+/g,' ').trim();
   ok(guardado === 47, 'y el total quedó en la entrega: ' + guardado + ' min');
   const pr = await pg.evaluate(()=>entregasDe(S.semanaSel)[0].procesos.slice(-1)[0]);
   ok(pr.minBolle === 47 && pr.marcas.some(m=>m.que==='Bollé'), 'con el minuto de bollado aparte');
+  ok(pr.clima && pr.clima.temp === 24.5 && pr.clima.hum === 61, 'y guarda el clima de afuera: ' + JSON.stringify(pr.clima));
 
   L('\n== 7c. Cancelar un falso comienzo ==');
   const nProc = await pg.evaluate(()=>entregasDe(S.semanaSel)[0].procesos.length);

@@ -12,6 +12,7 @@ const DIR = path.join(__dirname, 'sw_prueba');
 const pagina = v => `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <title>Prueba</title><link rel="manifest" href="manifest.webmanifest"></head><body>
 <h1 id="v">VERSION ${v}</h1>
+<script>window.__VL_VER="${v}";</script>
 <script>
 window.__nueva = false;
 if ('serviceWorker' in navigator) {
@@ -19,6 +20,19 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', e => {
     if (e.data && e.data.nueva) window.__nueva = true;
   });
+  /* el mismo respaldo que la app de verdad: si el mensaje se perdió, se mira
+     qué versión quedó guardada */
+  var mirarGuardada = function(){
+    if (!window.caches) return;
+    caches.match(location.pathname, {ignoreSearch:true}).then(function(r){
+      return r ? r.text() : '';
+    }).then(function(t){
+      var m = /__VL_VER\s*=\s*"([^"]+)"/.exec(t || '');
+      if (m && m[1] !== window.__VL_VER) window.__nueva = true;
+    }).catch(function(){});
+  };
+  setTimeout(mirarGuardada, 600);
+  setTimeout(mirarGuardada, 1400);
 }
 </script></body></html>`;
 
@@ -65,7 +79,7 @@ const mandado = pg => pg.evaluate(()=>navigator.serviceWorker.controller ? 'sí'
   fs.writeFileSync(path.join(DIR,'index.html'), pagina('B'));
   await pg.goto(url);
   ok((await version(pg)) === 'VERSION A', 'la primera apertura todavía muestra la vieja');
-  await pg.waitForTimeout(1500);
+  await pg.waitForFunction(()=>window.__nueva === true, null, {timeout:6000}).catch(()=>{});
   ok(await pg.evaluate(()=>window.__nueva) === true,
      'pero avisa que hay una nueva (el cartel de Actualizar)');
   const enCache = await pg.evaluate(async (nombre) => {

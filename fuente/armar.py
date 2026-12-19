@@ -5,9 +5,9 @@
   panel2.html          -> el artefacto de Claude
   VL_PANEL.txt         -> el archivo 'panel' de Apps Script (red de contención)
 """
-import io, base64, os, sys
+import io, base64, os, sys, hashlib
 
-RAIZ = '/home/claude/vl/'
+RAIZ = os.path.dirname(os.path.abspath(__file__)) + os.sep
 
 # Control de la caja de herramientas: si falta alguno de estos, armar.py no
 # puede trabajar y conviene saberlo acá y no tres pantallas después. Pasó el
@@ -113,11 +113,27 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js').catch(function(){});
   });
-  navigator.serviceWorker.addEventListener('message', function (e) {
-    if (!e.data || !e.data.nueva) return;
+  var avisar = function(){
     var n = document.getElementById('nueva');
     if (n) n.hidden = false;
+  };
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.nueva) avisar();
   });
+  /* El mensaje del service worker puede llegar antes de que esta página esté
+     escuchando: se pierde y el cartel no sale. Por eso, un rato después,
+     miramos qué versión quedó guardada y la comparamos con la nuestra. */
+  var mirarGuardada = function(){
+    if (!window.caches || !window.__VL_VER) return;
+    caches.match(location.pathname, {ignoreSearch: true}).then(function(r){
+      return r ? r.text() : '';
+    }).then(function(t){
+      var m = /__VL_VER\\s*=\\s*"([^"]+)"/.exec(t || '');
+      if (m && m[1] !== window.__VL_VER) avisar();
+    }).catch(function(){});
+  };
+  setTimeout(mirarGuardada, 2500);
+  setTimeout(mirarGuardada, 9000);
   var ok = document.getElementById('nueva-ok');
   if (ok) ok.onclick = function(){ location.reload(); };
 }
@@ -127,6 +143,9 @@ if ('serviceWorker' in navigator) {
 # antes de que corra cualquier script de abajo
 web = envolver(CABEZA_WEB, CSS_WEB, arranque(logo), PIE_WEB)
 web = web.replace('"__VL_BASE__"', '"' + EXEC + '"').replace('"__VL_PIN__"', '""')
+ver = hashlib.sha1(web.encode('utf-8')).hexdigest()[:10]
+web = web.replace('<div id="nueva" hidden>',
+                  '<script>window.__VL_VER="' + ver + '";</script>\n<div id="nueva" hidden>')
 assert '__VL_BASE__' not in web and '__VL_PIN__' not in web
 io.open(RAIZ+'paginita/index.html','w',encoding='utf-8').write(web)
 

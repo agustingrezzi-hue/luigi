@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Copias de prueba: el mismo HTML que se sirve, con el servidor falso puesto."""
-import io
-RAIZ = '/home/claude/vl/'
+import io, os
+RAIZ = os.path.dirname(os.path.abspath(__file__)) + os.sep
 FALSO = 'https://servidor.falso/exec'
 
 gas = io.open(RAIZ+'VL_PANEL.txt', encoding='utf-8').read()

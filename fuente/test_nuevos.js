@@ -639,6 +639,32 @@ const cerca = (a,b) => Math.abs(a-b) < 0.01;
      && /mediana/.test(await pg.evaluate(()=>badgeTam(productoDe('FOC-ROM-M')))),
      'el tamaño queda solo para las focaccias');
 
+  L('\n== 23. precios nuevos y precios editables ==');
+  const precios = await pg.evaluate(()=>{
+    const p = sku => Number((S.productos.find(x=>x.sku===sku)||{}).precio);
+    return {pre: p('PRE-TOM'), pre2: p('PRE-CEB'), med: p('FOC-ROM-M'), gra: p('FOC-ROM-G')}; });
+  ok(precios.pre === 5000 && precios.pre2 === 5000, 'las prepizzas quedaron en $5.000: ' + precios.pre);
+  ok(precios.med === 8000 && precios.gra === 18000,
+     'medianas $8.000 y grandes $18.000: ' + precios.med + ' / ' + precios.gra);
+  ok(await pg.evaluate(()=>window.__apps.store.productos['PRE-TOM'].precio) === 5000,
+     'y el cambio llegó a la planilla');
+  ok(await pg.evaluate(()=>!!(window.__apps.store.config.migraciones||{}).preciosDic26),
+     'queda anotado que la migración ya se corrió');
+  const antesV = await pg.evaluate(()=>window.__apps.version);
+  await pg.evaluate(()=>{ S.sembrado.precios = false; migrarPrecios(); });
+  await pg.waitForTimeout(900);
+  ok(await pg.evaluate(()=>window.__apps.version) === antesV, 'y no se vuelve a correr');
+  await pg.click('#b-recetas'); await pg.waitForTimeout(700);
+  ok(/Precios de venta/.test(await pg.textContent('#v-recetas')), 'hay una tarjeta de precios en Recetas');
+  const filaPre = await pg.$eval('[data-precio-sku="PRE-TOM"]', e=>e.closest('.ed').textContent.replace(/\s+/g,' '));
+  ok(/el par \$10\.000/.test(filaPre), 'la prepizza muestra el par: ' + filaPre.slice(0, 90));
+  ok(/margen/.test(filaPre), 'y el margen');
+  await pg.fill('[data-precio-sku="FOC-ROM-M"]', '8500');
+  await pg.dispatchEvent('[data-precio-sku="FOC-ROM-M"]', 'change'); await pg.waitForTimeout(800);
+  ok(await pg.evaluate(()=>window.__apps.store.productos['FOC-ROM-M'].precio) === 8500,
+     'y se pueden cambiar a mano');
+  await pg.screenshot({path:'n_precios.png'});
+
   L('\nerrores:', errs.length ? errs : 'ninguno');
   if (errs.length) f++;
   await pg.screenshot({path:'s_nuevos.png'});

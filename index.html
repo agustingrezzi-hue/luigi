@@ -454,6 +454,8 @@ h1,h2{font-family:"Bricolage Grotesque","Figtree",sans-serif;margin:0;letter-spa
   padding:7px 0;border-bottom:1px solid var(--line-2)}
 .ed:last-of-type{border-bottom:0}
 .ed .n{font-size:14px;font-weight:500}
+.ed .p-costo{display:block;font-family:"DM Mono",monospace;font-size:10.5px;color:var(--ink-3);
+  margin-top:2px;font-weight:400}
 .ed .campo{position:relative}
 .ed input{padding:8px 40px 8px 9px;font-size:14px;text-align:right;
   font-family:"DM Mono",monospace}
@@ -945,7 +947,7 @@ details.lab .cuerpo{padding:0 0 10px 52px}
 <script>
 /* ============ valores de arranque: solo se usan si la base está vacía ============ */
 const REGLA_BASE = {
-  bandejasHeladera:12, maxAmasadora:7, kgTiradaDefault:4,
+  bandejasHeladera:12, kgTiradaDefault:4,
   grPrepizza:320, grFocMediana:350, grFocGrande:1175,
   porBandejaPrepizza:6, porBandejaMediana:3, porBandejaGrande:1,
   tdm:24, friccion:9, envio:2000,
@@ -1502,7 +1504,7 @@ function juntarSemana(sem, ents){
 }
 function repartirKg(kg, tope){
   if (!kg) return [];
-  tope = Math.min(tope||REGLA.kgTiradaDefault, REGLA.maxAmasadora);
+  tope = tope || REGLA.kgTiradaDefault;
   const n = Math.ceil(kg/tope), base = Math.floor(kg/n), resto = kg - base*n, out = [];
   for (let i=0;i<n;i++) out.push(i<resto ? base+1 : base);
   return out;
@@ -1706,7 +1708,7 @@ async function conectar(){
   col('tandas','tandas');
   col('pedidos','pedidos');
   col('movimientos','movimientos');
-  col('recetas','recetas', () => { sembrarRecetas(); migrarEnvases(); });
+  col('recetas','recetas', () => { sembrarRecetas(); migrarEnvases(); migrarPrecios(); });
   col('config','config', sembrarConfig);
 }
 
@@ -1775,7 +1777,7 @@ async function cargarTodo(){
        así no parece que se perdió */
     API.cola.forEach(o => aplicarLocal(o.op, o.ruta, o.datos));
     S.listo = true; S.error = ''; API.falla = 0;
-    sembrarRecetas(); sembrarConfig(); migrarEnvases();
+    sembrarRecetas(); sembrarConfig(); migrarEnvases(); migrarPrecios();
     guardarFoto();
     render();
   } catch(e){
@@ -2091,6 +2093,26 @@ function migrarEnvases(){
   });
   if (toco) guardar('recetas/por_unidad', {items:pu});
   guardar('config/migraciones', Object.assign({}, hecho || {}, {envases:true}));
+}
+/* Lista de precios de diciembre de 2026. Se aplica una sola vez, igual que el
+   resto de las migraciones: los pedidos ya cargados no se tocan, porque cada
+   línea guarda el precio con el que se vendió. */
+const PRECIOS_DIC26 = {prepizza:5000, mediana:8000, grande:18000};
+function migrarPrecios(){
+  if (S.sembrado.precios || !S.productos.length) return;
+  const hecho = S.config.find(c => c.id === 'migraciones');
+  if (hecho && hecho.preciosDic26) { S.sembrado.precios = true; return; }
+  S.sembrado.precios = true;
+  const cuanto = p => p.tipo === 'Prepizza' ? PRECIOS_DIC26.prepizza
+    : (p.tamano === 'Grande' ? PRECIOS_DIC26.grande : PRECIOS_DIC26.mediana);
+  const ops = [];
+  S.productos.forEach(p => {
+    const v = cuanto(p);
+    if (Number(p.precio) !== v) ops.push({op:'update', ruta:'productos/'+p.sku, datos:{precio:v}});
+  });
+  ops.push({op:'set', ruta:'config/migraciones',
+            datos: Object.assign({}, hecho || {}, {preciosDic26:true})});
+  escribirVarias(ops);
 }
 /* Las reglas vuelven a leerse cada vez que cambian, sin esperar a que el
    servidor conteste: si tocás un gramaje, el número de al lado cambia solo. */
@@ -2623,7 +2645,7 @@ function vistaTanda(){
   const escribir = campos => escribirEntrega(sem, ent, campos);
   if ($('#k-menos')){
     $('#k-menos').onclick = ()=>escribir({kgTirada:Math.max(1,c.kgTirada-1)});
-    $('#k-mas').onclick   = ()=>escribir({kgTirada:Math.min(REGLA.maxAmasadora,c.kgTirada+1)});
+    $('#k-mas').onclick   = ()=>escribir({kgTirada:c.kgTirada+1});
   }
   if ($('#p-menos')){
     $('#p-menos').onclick = ()=>escribir({perdidas:Math.max(0,c.sobrantes.perdidas-1)});
@@ -4387,7 +4409,6 @@ function vistaRecetas(){
     ['porBandejaPrepizza','Prepizzas por bandeja','u'],
     ['porBandejaMediana','Focaccias medianas por bandeja','u'],
     ['porBandejaGrande','Focaccias grandes por bandeja','u'],
-    ['maxAmasadora','Máximo de la amasadora','kg'],
     ['kgTiradaDefault','Kilos por tirada (por defecto)','kg'],
     ['tdm','Temperatura deseada de la masa','°C'],
     ['friccion','Fricción de la amasadora','°C'],
@@ -4415,6 +4436,17 @@ function vistaRecetas(){
               + ' cada 100 ' + (porUnidad(i)?'u':'g') + '</p>' : '')
         return t.replace('<p class="hint"', rinde + '<p class="hint"');
       }).join('')
+    + '<div class="card"><div class="rot">Precios de venta</div>'
+    + prodsFoc.map(p => {
+        const c = costoSku(p.sku, pg), pr = Number(p.precio)||0;
+        const margen = pr ? Math.round((pr - c)/pr*100) : 0;
+        return '<div class="ed"><span class="n">'+esc(p.nombre)+' '+badgeTam(p)
+          + '<span class="p-costo">cuesta '+pesos(c)+(pr?' · margen '+margen+'%':'')
+          + (p.tipo==='Prepizza' && pr ? ' · el par '+pesos(pr*2) : '')+'</span></span>'
+          + '<span class="campo"><input type="number" data-precio-sku="'+p.sku+'" value="'+pr+'" step="500">'
+          + '<span class="un">$</span></span><span></span></div>';
+      }).join('')
+    + '</div>'
     + '<div class="card"><div class="rot">Lo que va arriba de cada producto</div>'+toppings+'</div>'
     + '<div class="card"><div class="rot">Reglas del negocio</div>'
     + R.map(r=>'<div class="ed"><span class="n">'+r[1]+'</span>'
@@ -4461,6 +4493,11 @@ function vistaRecetas(){
     if (!(val > 0)) return toast('Poné la cantidad');
     const items = Object.assign({}, receta(clave)); items[nom] = val;
     await guardarReceta(clave, items); toast('Ingrediente agregado'); });
+  $('#v-recetas').querySelectorAll('[data-precio-sku]').forEach(inp => inp.onchange = async () => {
+    const v = Number(String(inp.value).replace(',', '.'));
+    if (isNaN(v) || v < 0) return toast('Poné un precio válido');
+    await parchar('productos/'+inp.dataset.precioSku, {precio:v});
+    toast('Precio actualizado'); });
   $('#v-recetas').querySelectorAll('[data-rinde]').forEach(inp => inp.onchange = async () => {
     const i = S.insumos.find(x=>x.id===inp.dataset.rinde);
     const v = Number(String(inp.value).replace(',', '.'));
@@ -5035,6 +5072,7 @@ render();
 conectar();
 </script>
 
+<script>window.__VL_VER="c56d8e9e0a";</script>
 <div id="nueva" hidden><b>Hay una versión nueva del panel.</b>
 <button id="nueva-ok">Actualizar</button></div>
 <script>
@@ -5047,11 +5085,27 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js').catch(function(){});
   });
-  navigator.serviceWorker.addEventListener('message', function (e) {
-    if (!e.data || !e.data.nueva) return;
+  var avisar = function(){
     var n = document.getElementById('nueva');
     if (n) n.hidden = false;
+  };
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.nueva) avisar();
   });
+  /* El mensaje del service worker puede llegar antes de que esta página esté
+     escuchando: se pierde y el cartel no sale. Por eso, un rato después,
+     miramos qué versión quedó guardada y la comparamos con la nuestra. */
+  var mirarGuardada = function(){
+    if (!window.caches || !window.__VL_VER) return;
+    caches.match(location.pathname, {ignoreSearch: true}).then(function(r){
+      return r ? r.text() : '';
+    }).then(function(t){
+      var m = /__VL_VER\s*=\s*"([^"]+)"/.exec(t || '');
+      if (m && m[1] !== window.__VL_VER) avisar();
+    }).catch(function(){});
+  };
+  setTimeout(mirarGuardada, 2500);
+  setTimeout(mirarGuardada, 9000);
   var ok = document.getElementById('nueva-ok');
   if (ok) ok.onclick = function(){ location.reload(); };
 }

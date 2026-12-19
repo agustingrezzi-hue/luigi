@@ -74,7 +74,7 @@ cp fuente/paginita/index.html index.html
 git add -A && git commit -m "…" && git push origin main
 ```
 
-GitHub Pages publica solo. La app instalada muestra el cartel "Hay una versión nueva del panel · Actualizar" en la primera apertura.
+GitHub Pages publica solo. La app instalada muestra el cartel "Hay una versión nueva del panel · Actualizar" en la primera apertura, o al volver a la app desde segundo plano (desde el 19/12; el teléfono no recarga la app al retomarla, así que antes nunca se enteraba). Las versiones anteriores a esa necesitan cerrar la app del todo y abrirla dos veces.
 
 Verificar después: abrir https://agustingrezzi-hue.github.io/luigi/ (esperar ~1 min) y comprobar que la versión nueva está.
 

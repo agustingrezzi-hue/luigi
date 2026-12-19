@@ -134,6 +134,21 @@ if ('serviceWorker' in navigator) {
   };
   setTimeout(mirarGuardada, 2500);
   setTimeout(mirarGuardada, 9000);
+  /* Al volver a la app desde segundo plano el teléfono no la recarga: muestra
+     la página que ya estaba abierta y nunca se entera de que hay una nueva.
+     Por eso, cada vez que vuelve a primer plano, se pide la página sin caché:
+     el service worker la baja, la guarda y avisa (esta vez la página ya está
+     escuchando). Como mucho una vez por minuto, para no gastar datos. */
+  var ultimaMirada = 0;
+  var mirarRed = function(){
+    if (!window.fetch || Date.now() - ultimaMirada < 60000) return;
+    ultimaMirada = Date.now();
+    fetch(location.pathname, {cache: 'no-store'}).catch(function(){})
+      .then(function(){ setTimeout(mirarGuardada, 1500); });
+  };
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible') mirarRed();
+  });
   var ok = document.getElementById('nueva-ok');
   if (ok) ok.onclick = function(){ location.reload(); };
 }

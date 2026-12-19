@@ -105,6 +105,38 @@ const mandado = pg => pg.evaluate(()=>navigator.serviceWorker.controller ? 'sí'
   ok((await version(pg)) === 'VERSION C', 'la última guardada, sin red');
   await ctx.setOffline(false);
 
+  L('\n== 7. la app quedó abierta en segundo plano y sale una nueva ==');
+  /* Lo que pasó el 19/12: en el teléfono la app se retoma desde segundo plano
+     sin recargarse, y nunca se enteraba. Esto va con la app de verdad. */
+  await ctx.route('**/script.google.com/**', r => r.abort());
+  await ctx.route('**/api.open-meteo.com/**', r => r.abort());
+  const real = fs.readFileSync(path.join(__dirname,'paginita','index.html'),'utf8');
+  const verReal = (/__VL_VER="([^"]+)"/.exec(real) || [])[1];
+  ok(!!verReal, 'la app armada trae su versión: ' + verReal);
+  fs.writeFileSync(path.join(DIR,'index.html'), real);
+  await pg.goto(url); await pg.waitForTimeout(1500);
+  await pg.goto(url); await pg.waitForTimeout(3000);
+  ok(await pg.evaluate(()=>window.__VL_VER) === verReal, 'abre la app real');
+  ok(await pg.evaluate(()=>document.getElementById('nueva').hidden) === true, 'sin cartel mientras no hay nada nuevo');
+  fs.writeFileSync(path.join(DIR,'index.html'), real.replace(verReal, 'otraversion'));
+  const volver = () => pg.evaluate(() => {
+    const pon = v => Object.defineProperty(document, 'visibilityState', {configurable:true, get:()=>v});
+    pon('hidden');  document.dispatchEvent(new Event('visibilitychange'));
+    pon('visible'); document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await volver();
+  await pg.waitForFunction(()=>!document.getElementById('nueva').hidden, null, {timeout:8000}).catch(()=>{});
+  ok(await pg.evaluate(()=>!document.getElementById('nueva').hidden) === true,
+     'al volver a la app, sin recargar, sale el cartel de Actualizar');
+  if (await pg.evaluate(()=>document.getElementById('nueva').hidden)) {
+    await b.close(); await web.cerrar(); fs.rmSync(DIR, {recursive:true, force:true});
+    L('\n✗ ' + f + ' fallos'); process.exit(1);
+  }
+  await pg.click('#nueva-ok');
+  await pg.waitForLoadState('load'); await pg.waitForTimeout(800);
+  ok(await pg.evaluate(()=>window.__VL_VER) === 'otraversion',
+     'y un toque en Actualizar ya abre la nueva: ' + await pg.evaluate(()=>window.__VL_VER));
+
   await b.close(); await web.cerrar();
   fs.rmSync(DIR, {recursive:true, force:true});
   L(f ? '\n✗ ' + f + ' fallos' : '\n✓ todo bien');
